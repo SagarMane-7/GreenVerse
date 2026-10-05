@@ -1,0 +1,54 @@
+# GreenVerse: AI-based Digital Carbon Credit Verification and Validation System
+
+Implementation record: 2026-10-05. GreenVerse is the Digital MRV/audit/pre-verification subsystem inside the wider GreenTrade platform.
+
+**Production-ready: no. Final acceptance: partially satisfied.** The local code now computes and persists input-derived evidence with authenticated ownership and review gates. Live authenticated browser validation, a valid carbon method, issuer governance, actual credit ownership and settlement are unfinished. No verified credits were minted or retired.
+
+## Repository safety and scope
+
+The supplied source was an extracted directory. Git initially resolved to an unrelated repository at `C:/Users/Sagar` containing unrelated staged changes. A local repository was initialized for the supplied source and the requested `fix/real-greenverse-mrv` branch created. Unrelated parent changes were not rewritten. No commit, push, force push, production deployment, destructive database reset, live charge or irreversible blockchain transaction was performed.
+
+The active app is the root Next.js package under `src/app`; `frontend/` is retained legacy material. Changes were made in the local source, then builds/tests and browser/startup checks were run. Documentation follows that implementation/validation pass. The final production build passed; development Supabase setup remains pending as recorded in [docs/VALIDATION.md](docs/VALIDATION.md).
+
+## Feature change record
+
+| Feature | Observed old state | Current state and changed files | Data source and fallback | Validation and remaining limitation | Production-ready |
+| --- | --- | --- | --- | --- | --- |
+| Project naming and scope | GreenTrade-focused claims conflated marketplace, verification and minting | GreenVerse full project title and conservative MRV wording; `src/app/audit/page.tsx`, auth/layout/landing components, `.env.example`, READMEs | Product identity; no metric fallback | Build/typecheck; broader legacy artifacts remain | No |
+| Audit frontend/API | Existing multipart connection already present, but ownership/persistence/report workflow incomplete | Owned project form, authenticated upload, real loading/result, saved-audit retrieval and secure downloads; `src/app/audit/page.tsx`, `src/lib/mrv.ts`, `backend/routers/audit.py` | Actual uploads and persisted API result; error on failure | Multipart-to-DB/report integration covered; live authenticated browser flow pending | No |
+| Authentication | Existing Supabase login present; authorization and legacy fake session surfaces inconsistent | Provider-verified bearer sessions, trusted app-metadata roles, fail-closed auth and logout; `backend/routers/auth.py`, `src/lib/supabase.ts`, login/signup and legacy auth surfaces | Supabase response; unavailable if unconfigured | Mock-provider token/role tests, missing-token startup check; real session validation pending | No |
+| Project/audit persistence | Legacy records did not provide a complete owner-bound scientific snapshot | Additive SQLite `mrv_*` project/audit/review tables and UTC snapshots; legacy DB import no longer seeds data; `backend/services/store.py`, `db.py`, `backend/routers/projects.py`, `audit.py` | Authenticated project input plus computed evidence | Round trip, project status, ownership and DB-failure tests; no legacy migration/distributed operations | No |
+| Upload validation | Incomplete endpoint enforcement and evidence access controls | Stream limits, MIME/extension/decoded-format checks, pixel/decode validation, UUID files and SHA-256; `backend/routers/audit.py`, `backend/services/audit_core.py`, `limits.py` | Uploaded bytes; invalid files rejected | Hash/corrupt/type/size/pixel/path tests; no decoder fuzz/load certification | No |
+| Both-image EXIF/GPS/time | Real analysis helpers existed with scientific and uncertainty gaps | Both-image EXIF, rational DMS/signs, Haversine, timezone-aware interval and optional boundary; `audit_core.py`, `science.py` | Actual metadata; missing remains unavailable/manual evidence required | EXIF, GPS, time and boundary fixture tests; EXIF untrusted and boundary limited | No |
+| Registration and SSIM | Existing comparison logic could distort or overstate evidence | EXIF orientation, ORB/RANSAC quality/overlap gate and masked SSIM; non-distorting crop fallback; `audit_core.py`, `science.py` | Actual pixels; unregistered/low-confidence fallback | Registration success/failure, orientation and SSIM tests; field accuracy unvalidated | No |
+| Vegetation/stress | Overlapping HSV categories and unsupported carbon interpretation | Exclusive configurable masks, actual pixel percentages, mask/overlay files and engine/config provenance; `audit_core.py`, `.env.example` | Deterministic HSV on submitted images | Exclusivity and pixel-count tests; no trained ML or common-ground-area metric | No |
+| Heatmap/ELA | Evidence presentation risked overstating authenticity | Real image differences and recompression ELA with limitations; `audit_core.py`, `reporting.py` | Uploaded/registered pixels; failed alignment labelled | Audit/PDF integration; visual authenticity inference intentionally absent | No |
+| Satellite | Retrieval and verification were not safely separated | Retrieved flag, provider/coordinates/hash/times, visual match not evaluated; `audit_core.py`, `.env.example` | Optional Google Static Maps; unavailable if disabled/failing | Disabled-provider test; no live provider or secondary adapter | No |
+| Evidence score | Trust wording/formula could overstate SSIM/other evidence | Four-component versioned rubric, configurable weights and warnings; `science.py`, audit UI/report | Actual EXIF/GPS/time/registration outputs | Missing evidence and excluded SSIM/ELA/satellite tests; rubric not calibrated | No |
+| Carbon | Prototype defaults/heuristics risked appearing as credit quantities | `CarbonEstimator` always returns insufficient data and issuance ineligible; `science.py`, audit UI/report | No quantity without validated method; no fabricated fallback | Insufficient-data and approved-audit mint-gate tests; valid estimator missing | No |
+| PDF | Incomplete snapshot/provenance and access guarantees | Report generated from persisted authorized audit with metadata, versions, hashes, submitted images, masks/overlays and review; `reporting.py`, `audit.py` | Saved audit plus its saved files | PDF signature/size, protected asset downloads and cross-user denial; visual/Unicode QA incomplete | No |
+| Review | Analysis and formal verification were not adequately separated | Independent reviewer/admin approval/rejection with reason and atomic transition; `audit.py`, `src/app/review/page.tsx` | Trusted reviewer account and recorded decision | Permission/transition/mint rejection tests; no accredited verification workflow | No |
+| Marketplace/portfolio | Static listings, balances or browser-authoritative trade state on legacy paths | Stored listings and explicit empty/unavailable states; `backend/routers/credits.py`, `src/components/StoredMarket.tsx`, marketplace/portfolio/trading surfaces | SQLite listings; no automatic seed or invented holdings | Empty market/blocked trade tests and browser empty state; issuance/ownership ledger missing | No |
+| Razorpay | Client-side/legacy flow lacked complete server trust boundary | Server price/quantity calculation, reservation, HMAC/captured checks and idempotency, test-only; `backend/routers/payments.py`, legacy payment route disabled | Stored listing and real provider response when configured; unavailable otherwise | Mock-provider order/signature/idempotency/amount tests; no live tests, webhook or settlement | No |
+| Blockchain | Fixed addresses, mismatched wrapper behavior and simulated success surfaces | Config-based read-only receipt tracking and persisted confirmations; mutations blocked; `backend/routers/blockchain.py`, `src/lib/carbonContract.ts`, `src/config/contracts.ts`, legacy engine/wallet/Toucan helpers | Configured RPC response; pending/failed/unavailable | Mock-RPC receipt/reorg/chain/persistence tests; deployed ABI and issuance integration unverified | No |
+| Rewards/prices/legacy endpoints | Generated or simulated financial/reward data could appear authoritative | Legacy provider/debug/reward/price mutations or feeds return unavailable; fake browser rewards/trade sources removed from active flow | No authoritative source means unavailable | Build plus targeted source scan; whole legacy platform not certified | No |
+| Security/configuration | Debug exposure and inconsistent API errors | Structured errors, CORS, request limits, ownership, safe paths and blank secret placeholders; `backend/main.py`, `limits.py`, `.env.example`, disabled Next routes | Actual server/provider state | Auth/path/DB-failure tests; deployment hardening still required | No |
+
+## Validation performed
+
+- Final backend run: **34 tests passed**, with one Starlette/httpx deprecation warning.
+- Frontend lint passed with two legacy image-element warnings; TypeScript checking passed.
+- Next.js production build passed with exit code 0, compiling and prerendering **49 pages**.
+- Running backend returned health HTTP 200 and unauthenticated projects HTTP 401.
+- Browser inspection confirmed the audit configuration-unavailable state and database-backed empty marketplace state.
+- Test mocks and generated image fixtures are confined to tests; they do not represent production observations.
+
+The full requested live E2E sequence has **not** passed. Development credentials were not present during the recorded browser checks. A production mint/confirmed-credit/portfolio test would be inappropriate while carbon methodology, issuance authority and settlement are missing.
+
+## Documentation delivered
+
+The final cleanup also disabled the legacy AI carbon/plastic calculator sample responses and the unsupported assistant knowledge base, removed default carbon-price/forecast output, removed committed local test-account keys and guessed deployments from wallet configuration, and corrected unsupported marketplace/FAQ claims. These auxiliary calculators now report unavailable; their replacement scientific/provider integrations are not implemented. The read-only diagnostic uses the same `CHAIN_ID` and `CARBON_CONTRACT_ADDRESS` names as `.env.example`.
+
+`README.md`, `backend/README.md`, `frontend/README.md`, `docs/ARCHITECTURE.md`, `docs/MRV_PIPELINE.md`, `docs/VALIDATION.md`, `docs/SECURITY.md`, this report and `REMAINING_LIMITATIONS.md` describe the implemented behavior and its limits.
+
+The system is a real partial implementation: image outputs are computed, audits are persisted and protected, and unsupported financial/carbon operations remain unavailable. That is not a claim that every wider-platform feature, external provider or scientific requirement has been completed.

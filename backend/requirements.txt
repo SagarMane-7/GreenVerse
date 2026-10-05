@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+python-dotenv
+pydantic[email]
+requests
+httpx
+google-generativeai
+python-multipart
+opencv-python-headless
+scikit-image
+fpdf
+pillow-heif
+numpy
+Pillow
+supabase

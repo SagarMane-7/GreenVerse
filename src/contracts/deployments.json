@@ -1,0 +1,5 @@
+{
+  "status": "unconfigured",
+  "message": "Deployments are never committed as production configuration. Set the read-only blockchain environment variables locally.",
+  "contracts": {}
+}

@@ -1,0 +1,1 @@
+export default function Chat() { return <main className="max-w-4xl mx-auto px-6 py-28"><h1>AI explanations unavailable</h1><p>The audit workspace provides deterministic explanations of real calculated evidence. An external explanation provider is not configured.</p></main>; }

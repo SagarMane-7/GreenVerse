@@ -1,0 +1,1 @@
+export default function Rewards() { return <main className="max-w-4xl mx-auto px-6 py-28"><h1>Rewards unavailable</h1><p>A verified action ledger and authenticated rewards integration are required.</p></main>; }

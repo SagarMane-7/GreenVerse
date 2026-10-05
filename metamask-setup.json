@@ -1,0 +1,11 @@
+{
+  "title": "GreenVerse wallet configuration",
+  "status": "unconfigured",
+  "message": "No development account, private key, or contract address is stored in this repository.",
+  "configuration": {
+    "rpcUrl": "Set BLOCKCHAIN_RPC_URL in the local environment",
+    "chainId": "Set CHAIN_ID in the local environment",
+    "contractAddress": "Set CARBON_CONTRACT_ADDRESS in the local environment"
+  },
+  "security": "Never place private keys or funded development accounts in source control."
+}

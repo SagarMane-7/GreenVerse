@@ -1,0 +1,1 @@
+export default function Footer() { return <footer className="border-t border-zinc-800 p-6 text-sm text-zinc-400"><p>GreenVerse: AI-based Digital Carbon Credit Verification and Validation System</p><p>Digital MRV and pre-verification within GreenTrade. Evidence review does not constitute accredited carbon verification.</p></footer>; }
