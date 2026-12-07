@@ -1,1 +1,1 @@
-export { default } from "./StoredMarket";
+export { default } from "./ModernMarketplace";

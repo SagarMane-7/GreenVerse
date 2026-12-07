@@ -262,38 +262,38 @@ export default function EventPlannerPage() {
 SUSTAINABLE EVENT PLANNING REPORT
 Generated on: ${new Date().toLocaleDateString()}
 
-ðŸ“… EVENT DETAILS
+📅 EVENT DETAILS
 Type: ${eventType}
 Attendees: ${attendees}
 Duration: ${eventDuration} days
 ${venue ? `Venue: ${venue}` : ''}
 ${budget ? `Budget: ${budget}` : ''}
 
-ðŸ“Š SUSTAINABILITY METRICS
+📊 SUSTAINABILITY METRICS
 Completion Rate: ${metrics.completionRate.toFixed(1)}%
 Carbon Saved: ${metrics.carbonSaved.toFixed(1)} kg COâ‚‚
 Cost Impact: ${metrics.costDiff >= 0 ? '+' : ''}${metrics.costDiff.toFixed(1)}%
 Sustainability Score: ${sustainabilityScore.score}
 
 ${aiAnalysis ? `
-ðŸ¤– AI ANALYSIS RESULTS
+🤖 AI ANALYSIS RESULTS
 Expected Carbon Footprint: ${aiAnalysis.eventAnalysis.estimatedCarbonFootprint}
 Waste Generation: ${aiAnalysis.eventAnalysis.wasteGeneration}
 Energy Consumption: ${aiAnalysis.eventAnalysis.energyConsumption}
 Water Usage: ${aiAnalysis.eventAnalysis.waterUsage}
 
 Top AI Recommendations:
-${aiAnalysis.sustainabilityRecommendations.slice(0, 3).map(rec => `â€¢ ${rec.category}: ${rec.recommendation}`).join('\n')}
+${aiAnalysis.sustainabilityRecommendations.slice(0, 3).map(rec => `• ${rec.category}: ${rec.recommendation}`).join('\n')}
 ` : ''}
 
-âœ… COMPLETED SUSTAINABLE ACTIONS
+✅ COMPLETED SUSTAINABLE ACTIONS
 ${items.filter(item => item.completed).map(item => 
-  `â€¢ ${item.category}: ${item.sustainable} (${item.carbonSaved}% carbon saved)`
+  `• ${item.category}: ${item.sustainable} (${item.carbonSaved}% carbon saved)`
 ).join('\n')}
 
 â³ PENDING ACTIONS
 ${items.filter(item => !item.completed).map(item => 
-  `â€¢ ${item.category}: ${item.sustainable} (Potential: ${item.carbonSaved}% carbon saved)`
+  `• ${item.category}: ${item.sustainable} (Potential: ${item.carbonSaved}% carbon saved)`
 ).join('\n')}
     `;
 

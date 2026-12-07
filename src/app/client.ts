@@ -1,12 +1,8 @@
-﻿import { createThirdwebClient } from "thirdweb";
+import { createThirdwebClient } from "thirdweb";
 import { ethereum } from "thirdweb/chains";
 
 // Refer to https://portal.thirdweb.com/typescript/v5/client for obtaining a client ID
-const clientId =
-  process.env.NEXT_PUBLIC_THIRDWEB_CLIENT_ID ||
-  process.env.NEXT_PUBLIC_TEMPLATE_CLIENT_ID ||
-  process.env.NEXT_PUBLIC_CLIENT_ID ||
-  "";
+const clientId = process.env.NEXT_PUBLIC_THIRDWEB_CLIENT_ID || "";
 
 // A missing provider configuration is represented as unavailable. No
 // placeholder client ID is sent to a third-party service.

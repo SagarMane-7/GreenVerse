@@ -91,7 +91,8 @@ export default function AICarbonCalculator() {
           downloadReport(data.data);
         }
       } else {
-        setError(data.error || 'Calculation failed');
+        const apiError = data?.error;
+        setError(typeof apiError === 'string' ? apiError : apiError?.message || 'Calculation failed');
       }
     } catch (error) {
       console.error('Calculator error:', error);
@@ -334,7 +335,7 @@ export default function AICarbonCalculator() {
                     </>
                   ) : (
                     <>
-                      ðŸ“Š Download Detailed Report
+                      📊 Download Detailed Report
                     </>
                   )}
                 </button>

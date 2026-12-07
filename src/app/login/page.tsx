@@ -35,7 +35,8 @@ export default function Login() {
 
             if (data.session) {
                 setStatus("Login successful! Redirecting...");
-                router.push("/dashboard");
+                const next = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : null;
+                router.push(next && next.startsWith('/') && !next.startsWith('//') ? next : "/dashboard");
             } else {
                 setStatus("Login failed. Please check your credentials.");
             }

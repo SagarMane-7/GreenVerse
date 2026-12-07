@@ -111,18 +111,17 @@ function generateTips(inputs: WaterCalculatorInputs, dailyLiters: number): strin
   return tips.slice(0, 8);
 }
 
-function getRegionalComparison(dailyLiters: number, location?: string, householdSize: number = 1): string {
+function getRegionalComparison(directLitersPerPerson: number, location?: string): string {
   const regionalAverage = getRegionalAverage(location);
-  const perPersonDaily = dailyLiters / householdSize;
-  const difference = perPersonDaily - regionalAverage;
+  const difference = directLitersPerPerson - regionalAverage;
   const percentDifference = (difference / regionalAverage) * 100;
   const locationName = location ? `in ${location}` : 'globally';
   if (Math.abs(percentDifference) < 5) {
-    return `Your water usage is very close to the average ${locationName}. Keep up the good work!`;
+    return `Your direct water usage is very close to the average ${locationName}. Keep up the good work!`;
   } else if (percentDifference > 0) {
-    return `You use ${Math.abs(percentDifference).toFixed(0)}% more water than the average household ${locationName}. Consider implementing some water-saving tips.`;
+    return `You use ${Math.abs(percentDifference).toFixed(0)}% more direct water than the average person ${locationName} (${regionalAverage} L/day). Consider implementing some water-saving tips.`;
   } else {
-    return `You use ${Math.abs(percentDifference).toFixed(0)}% less water than the average household ${locationName}. Great job conserving water!`;
+    return `You use ${Math.abs(percentDifference).toFixed(0)}% less direct water than the average person ${locationName} (${regionalAverage} L/day). Great job conserving water!`;
   }
 }
 
@@ -134,20 +133,26 @@ export async function POST(request: NextRequest) {
     const location = inputs.location;
     const dietWaterFootprint = calculateDietWaterFootprint(inputs);
     const directWaterUsage = calculateDirectWaterUsage(inputs);
-    const dailyLitersPerPerson = dietWaterFootprint + directWaterUsage;
-    const dailyLiters = dailyLitersPerPerson * householdSize;
-    const monthlyLiters = dailyLiters * 30;
-    const yearlyLiters = dailyLiters * 365;
-    const tips = generateTips(inputs, dailyLiters);
-    const regionalComparison = getRegionalComparison(dailyLiters, location, householdSize);
+    
+    // Direct water is what households actually consume via taps
+    const dailyDirectLitersTotal = directWaterUsage * householdSize;
+    const monthlyDirectLiters = dailyDirectLitersTotal * 30;
+    const yearlyDirectLiters = dailyDirectLitersTotal * 365;
+    
+    // Diet is virtual water
+    const dailyDietLitersTotal = dietWaterFootprint * householdSize;
+    
+    const tips = generateTips(inputs, dailyDirectLitersTotal);
+    const regionalComparison = getRegionalComparison(directWaterUsage, location);
+    
     const response = {
-      daily_liters: Math.round(dailyLiters),
-      monthly_liters: Math.round(monthlyLiters),
-      yearly_liters: Math.round(yearlyLiters),
+      daily_liters: Math.round(dailyDirectLitersTotal),
+      monthly_liters: Math.round(monthlyDirectLiters),
+      yearly_liters: Math.round(yearlyDirectLiters),
       breakdown: {
-        diet_water_footprint: Math.round(dietWaterFootprint * householdSize),
-        direct_water_usage: Math.round(directWaterUsage * householdSize),
-        per_person_daily: Math.round(dailyLitersPerPerson),
+        diet_water_footprint: Math.round(dailyDietLitersTotal),
+        direct_water_usage: Math.round(dailyDirectLitersTotal),
+        per_person_daily: Math.round(directWaterUsage),
       },
       tips,
       regional_comparison: regionalComparison,

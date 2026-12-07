@@ -4,7 +4,7 @@ GreenVerse Backend â€” FastAPI Application
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routers import auth, credits, audit, projects, payments, blockchain
+from routers import auth, credits, audit, projects, payments, blockchain, farms, currency, methodologies, retirements, rewards, sandbox
 from dotenv import load_dotenv
 load_dotenv()
 import os
@@ -14,6 +14,15 @@ app = FastAPI(
     description="AI-based Digital Carbon Credit Verification and Validation System",
     version="1.0.0",
 )
+
+@app.get("/api/env_debug")
+def env_debug():
+    import os
+    return {
+        "url": bool(os.getenv("SUPABASE_URL")),
+        "key": bool(os.getenv("SUPABASE_SERVICE_KEY")),
+        "bucket": os.getenv("SUPABASE_EVIDENCE_BUCKET")
+    }
 
 # CORS â€” configurable via environment
 cors_origins_env = os.getenv("CORS_ORIGINS", "")
@@ -37,7 +46,13 @@ app.include_router(payments.router, prefix="/api/payments", tags=["payments"])
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(credits.router, prefix="/api/credits", tags=["credits"])
 app.include_router(projects.router, prefix="/api/projects", tags=["projects"])
+app.include_router(farms.router, prefix="/api/farms", tags=["farms"])
+app.include_router(currency.router, prefix="/api/currency", tags=["currency"])
+app.include_router(methodologies.router, prefix="/api/methodologies", tags=["methodologies"])
+app.include_router(retirements.router, prefix="/api/retirements", tags=["retirements"])
+app.include_router(rewards.router, prefix="/api/rewards", tags=["rewards"])
 app.include_router(audit.router, prefix="/api/audit", tags=["audit"])
+app.include_router(sandbox.router, prefix="/api/sandbox", tags=["sandbox"])
 
 
 @app.get("/")

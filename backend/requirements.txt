@@ -13,3 +13,5 @@ pillow-heif
 numpy
 Pillow
 supabase
+psycopg[binary]>=3.2,<4
+rasterio>=1.4,<2

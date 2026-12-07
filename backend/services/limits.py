@@ -12,7 +12,7 @@ class RequestLimits:
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http':
             return await self.app(scope, receive, send)
-        max_bytes = int(os.getenv('MAX_UPLOAD_BYTES', '20971520')) * 2 + 1048576
+        max_bytes = int(os.getenv('MAX_UPLOAD_BYTES') or '20971520') * 2 + 1048576
         async def reject(status, code, message):
             await JSONResponse({'success': False, 'error': {'code': code, 'message': message}}, status_code=status)(scope, receive, send)
         headers = dict(scope.get('headers', []))
@@ -28,7 +28,7 @@ class RequestLimits:
         self.clients[key] = (count, start)
         if len(self.clients) > 10000:
             self.clients.popitem(last=False)
-        if count > int(os.getenv('REQUESTS_PER_MINUTE', '120')):
+        if count > int(os.getenv('REQUESTS_PER_MINUTE') or '120'):
             return await reject(429, 'RATE_LIMITED', 'Too many requests; retry later.')
         size = 0
         class Oversize(Exception): pass

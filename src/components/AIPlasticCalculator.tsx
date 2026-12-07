@@ -120,7 +120,8 @@ export default function AIPlasticCalculator() {
           downloadReport(data.data);
         }
       } else {
-        setError(data.error || 'Calculation failed');
+        const apiError = data?.error;
+        setError(typeof apiError === 'string' ? apiError : apiError?.message || 'Calculation failed');
       }
     } catch (error) {
       console.error('Calculator error:', error);
@@ -391,7 +392,7 @@ export default function AIPlasticCalculator() {
                   <ul className="space-y-2">
                     {(result.recommendations || []).map((rec, index) => (
                       <li key={index} className="flex items-start gap-2">
-                        <span className="text-green-400 mt-1">â€¢</span>
+                        <span className="text-green-400 mt-1">•</span>
                         <span className="text-zinc-300">{rec}</span>
                       </li>
                     ))}

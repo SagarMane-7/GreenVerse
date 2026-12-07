@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 
 interface WalletContextType {
     address: string | null;
@@ -9,6 +9,7 @@ interface WalletContextType {
     connectMetaMask: () => Promise<void>;
     disconnect: () => void;
     isConnecting: boolean;
+    hasProvider: boolean;
 }
 
 const WalletContext = createContext<WalletContextType | undefined>(undefined);
@@ -16,55 +17,68 @@ const WalletContext = createContext<WalletContextType | undefined>(undefined);
 export function WalletProvider({ children }: { children: ReactNode }) {
     const [address, setAddress] = useState<string | null>(null);
     const [isConnecting, setIsConnecting] = useState(false);
+    const [hasProvider, setHasProvider] = useState(false);
 
     useEffect(() => {
+        if (typeof window === 'undefined') return;
         const provider = (window as any).ethereum;
         if (!provider) return;
-        const changed = (accounts: string[]) => setAddress(accounts[0] || null);
-        provider.request({ method: 'eth_accounts' }).then(changed).catch(() => setAddress(null));
-        provider.on?.('accountsChanged', changed);
-        return () => provider.removeListener?.('accountsChanged', changed);
-    }, []);
-    const connectAsGuest = () => { setAddress(null); };
 
-    const connectMetaMask = async () => {
+        setHasProvider(true);
+
+        const syncAccount = async () => {
+            try {
+                const accounts = await provider.request({ method: 'eth_accounts' });
+                setAddress(Array.isArray(accounts) && accounts[0] ? accounts[0] : null);
+            } catch {
+                setAddress(null);
+            }
+        };
+
+        const handleAccountsChanged = (accounts: string[]) => {
+            setAddress(accounts[0] || null);
+        };
+
+        void syncAccount();
+        provider.on?.('accountsChanged', handleAccountsChanged);
+
+        return () => provider.removeListener?.('accountsChanged', handleAccountsChanged);
+    }, []);
+
+    const connectAsGuest = useCallback(() => {
+        setAddress(null);
+    }, []);
+
+    const connectMetaMask = useCallback(async () => {
+        const provider = typeof window !== 'undefined' ? (window as any).ethereum : undefined;
+        if (!provider) return;
+
         setIsConnecting(true);
         try {
-            if (typeof window !== 'undefined' && (window as any).ethereum) {
-                const accounts = await (window as any).ethereum.request({ method: 'eth_requestAccounts' });
-                if (accounts.length > 0) {
-                    setAddress(accounts[0]);
-
-                }
-            } else {
-                alert("Wallet provider unavailable.");
-                connectAsGuest();
-            }
+            const accounts = await provider.request({ method: 'eth_requestAccounts' });
+            setAddress(Array.isArray(accounts) && accounts[0] ? accounts[0] : null);
         } catch (error) {
-            console.error("MetaMask connection failed", error);
-            alert("Wallet connection failed.");
+            console.error('MetaMask connection failed', error);
         } finally {
             setIsConnecting(false);
         }
-    };
+    }, []);
 
-    const disconnect = () => {
+    const disconnect = useCallback(() => {
         setAddress(null);
+    }, []);
 
-    };
+    const value = useMemo<WalletContextType>(() => ({
+        address,
+        isConnected: !!address,
+        connectAsGuest,
+        connectMetaMask,
+        disconnect,
+        isConnecting,
+        hasProvider,
+    }), [address, connectAsGuest, connectMetaMask, disconnect, hasProvider, isConnecting]);
 
-    return (
-        <WalletContext.Provider value={{
-            address,
-            isConnected: !!address,
-            connectAsGuest,
-            connectMetaMask,
-            disconnect,
-            isConnecting
-        }}>
-            {children}
-        </WalletContext.Provider>
-    );
+    return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
 
 export function useWallet() {

@@ -12,6 +12,7 @@ def generate_audit_pdf(audit, output_path):
     pdf.set_auto_page_break(True, 16)
     pdf.add_page()
     pdf.set_font('Arial', 'B', 14)
+    pdf.multi_cell(0, 7, 'AUTOMATED PRE-VERIFICATION REPORT')
     pdf.multi_cell(0, 7, TITLE)
     pdf.set_font('Arial', '', 10)
     pdf.multi_cell(0, 6, 'Pre-verification evidence report. Automated analysis and reviewer approval do not constitute accredited verification or authorize credit issuance.')
@@ -21,7 +22,8 @@ def generate_audit_pdf(audit, output_path):
                 'baseline_hash', 'current_hash', 'status', 'reviewer_decision', 'project',
                 'baseline_metadata', 'current_metadata', 'gps_validation', 'boundary_validation',
                 'timestamp_validation', 'registration', 'ssim', 'baseline_vegetation', 'current_vegetation',
-                'vegetation_change', 'heatmap', 'ela', 'satellite', 'carbon_estimation', 'trust_score', 'history'):
+                'vegetation_change', 'heatmap', 'ela', 'satellite', 'carbon_estimation', 'trust_score', 'history',
+                'evidence_code', 'farm', 'image_quality', 'raster_metadata', 'integrity', 'spectral_analysis', 'evidence_quality'):
         pdf.ln(3)
         pdf.set_font('Arial', 'B', 10)
         pdf.multi_cell(0, 5, key.replace('_', ' ').title())

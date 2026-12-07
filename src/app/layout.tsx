@@ -1,9 +1,10 @@
-﻿import type { Metadata } from "next";
+import type { Metadata } from "next";
 
 import "./globals.css";
 
 import NavBar from "../components/NavBar";
 import Footer from "../components/Footer";
+import AppShell from "../components/AppShell";
 
 import { WalletProvider } from "../lib/walletContext";
 
@@ -22,15 +23,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <body className="font-sans">
-
-          <WalletProvider>
-            <div className="min-h-screen flex flex-col bg-zinc-950 text-zinc-100">
-              <NavBar />
-              <main className="flex-1">{children}</main>
-              <Footer />
-            </div>
-          </WalletProvider>
-
+        <WalletProvider>
+          <AppShell>{children}</AppShell>
+        </WalletProvider>
       </body>
     </html>
   );

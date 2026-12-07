@@ -3,6 +3,7 @@ import io
 import json
 import math
 import sqlite3
+import uuid
 import pytest
 import numpy as np
 from PIL import Image
@@ -151,8 +152,8 @@ def test_satellite_unavailable(tmp_path):
 
 def test_full_audit_persist_pdf(client):
     result=analyze(client)
-    assert result['status'] == 'NEEDS_REVIEW'
-    assert result['project']['status'] == 'NEEDS_REVIEW'
+    assert result['status'] == 'ANALYSIS_COMPLETE'
+    assert result['project']['status'] == 'ANALYSIS_COMPLETE'
     assert result['vegetation_change']['current_vegetation_percent'] == 100
     assert result['timestamp_validation']['monitoring_interval'] is None
     assert result['carbon_estimation']['estimated_tco2'] is None
@@ -170,18 +171,125 @@ def test_full_audit_persist_pdf(client):
 
 def test_ownership_and_review(client):
     result=analyze(client); id=result['audit_id']
+    assert result['status'] == 'ANALYSIS_COMPLETE'
     assert client.post('/api/audit/'+id+'/review',json={'decision':'APPROVED','reason':'Reviewed all evidence.'}).status_code == 403
+    submitted=client.post('/api/audit/'+id+'/submit')
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()['status'] == 'NEEDS_REVIEW'
+    app.dependency_overrides[get_current_user]=lambda:{'id':'owner','role':'reviewer'}
+    assert all(audit['audit_id'] != id for audit in client.get('/api/audit/queue').json()['audits'])
+    self_review=client.post('/api/audit/'+id+'/review',json={'decision':'APPROVED','rationale':'A sufficiently long self-review rationale.'})
+    assert self_review.status_code == 403
     app.dependency_overrides[get_current_user]=lambda:{'id':'stranger','role':'user'}
     assert client.get('/api/audit/'+id).status_code == 404
     assert client.get('/api/audit/report/'+result['report_path']).status_code == 404
     app.dependency_overrides[get_current_user]=lambda:{'id':'reviewer','role':'reviewer'}
     response=client.post('/api/audit/'+id+'/review',json={'decision':'APPROVED','reason':'Reviewed supporting evidence.'})
     assert response.status_code == 200
-    assert response.json()['project']['status'] == 'APPROVED'
+    assert response.json()['status'] == 'EVIDENCE_APPROVED'
+    assert response.json()['project']['status'] == 'EVIDENCE_APPROVED'
+    assert response.json()['reviewer_decision']['reviewer_user_id'] == 'reviewer'
+    assert response.json()['reviewer_decision']['rationale'] == 'Reviewed supporting evidence.'
+    assert response.json()['carbon_status'] == 'METHODOLOGY_REQUIRED'
     assert response.json()['carbon_estimation']['eligible_for_credit_issuance'] is False
+    reread=client.get('/api/audit/'+id).json()
+    assert reread['status'] == 'EVIDENCE_APPROVED'
+    with database() as conn:
+        review=conn.execute('SELECT reviewer_user_id, decision, rationale, reviewed_at FROM mrv_reviews WHERE audit_id=?',(id,)).fetchone()
+    assert review['reviewer_user_id'] == 'reviewer'
+    assert review['decision'] == 'APPROVED'
+    assert review['rationale'] == 'Reviewed supporting evidence.'
+    assert review['reviewed_at']
     assert client.post('/api/audit/'+id+'/review',json={'decision':'REJECTED','reason':'Second decision rejected.'}).status_code == 409
     app.dependency_overrides[get_current_user]=lambda:{'id':'admin','role':'admin'}
     assert client.post('/api/credits/mint/'+id).status_code == 409
+    issuance=client.post('/api/credits/issue/'+id)
+    assert issuance.status_code == 409
+    assert issuance.json()['error']['code'] == 'METHODOLOGY_REQUIRED'
+
+def test_farmer_to_reviewer_to_portfolio_flow(client):
+    farm_response=client.post('/api/farms',json={
+        'farm_name':'Dongarsoni Farm','crop_type':'Agroforestry','country':'India',
+        'area_value':2,'area_unit':'hectares'
+    })
+    assert farm_response.status_code == 200, farm_response.text
+    farm=farm_response.json()['farm']
+    result=client.post('/api/audit/analyze',data={'project_id':farm['project_id']},files=images())
+    assert result.status_code == 200, result.text
+    evidence=result.json()
+    assert evidence['status'] == 'ANALYSIS_COMPLETE'
+    assert evidence['evidence_code'].startswith('GRV-EVD-')
+    assert evidence['carbon_status'] == 'METHODOLOGY_REQUIRED'
+    assert client.get('/api/audit/queue').status_code == 403
+
+    submit=client.post(f"/api/audit/{evidence['audit_id']}/submit")
+    assert submit.status_code == 200, submit.text
+    assert submit.json()['status'] == 'NEEDS_REVIEW'
+    assert submit.json()['submitted_at']
+    project_data=client.get('/api/projects').json()['projects'][0]
+    assert project_data['farm_code'] == farm['farm_code']
+    saved_evidence=next(a for a in client.get('/api/audit').json()['audits'] if a['audit_id']==evidence['audit_id'])
+    assert saved_evidence['evidence_code'] == evidence['evidence_code']
+    assert saved_evidence['status'] == 'NEEDS_REVIEW'
+    assert saved_evidence['submitted_at']
+    assert saved_evidence['vegetation_change']['baseline_vegetation_percent'] is not None
+    assert saved_evidence['vegetation_change']['current_vegetation_percent'] is not None
+    assert saved_evidence['carbon_status'] == 'METHODOLOGY_REQUIRED'
+    app.dependency_overrides[get_current_user]=lambda:{'id':'reviewer-test','role':'reviewer'}
+    queue=client.get('/api/audit/queue')
+    assert queue.status_code == 200
+    assert any(row['audit_id']==evidence['audit_id'] for row in queue.json()['audits'])
+    approved=client.post(f"/api/audit/{evidence['audit_id']}/review",json={
+        'decision':'APPROVED','rationale':'Evidence reviewed independently and meets submission checks.'
+    })
+    assert approved.status_code == 200, approved.text
+    assert approved.json()['status'] == 'EVIDENCE_APPROVED'
+    app.dependency_overrides[get_current_user]=lambda:{'id':'owner','role':'user'}
+    methodology_id=str(uuid.uuid4())
+    with database() as conn:
+        conn.execute('''INSERT INTO carbon_methodologies
+            (id,name,version,crop_type,region,formula_config,source_reference,effective_date,active,created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?)''',
+                     (methodology_id,'Test measured-stock method','1','Agroforestry','India',
+                      json.dumps({'family':'measured_stock_difference'}),
+                      'https://example.test/measured-stock','2020-01-01',1,'now'))
+    estimate=client.post('/api/methodologies/estimate',json={
+        'audit_id':evidence['audit_id'],'methodology_id':methodology_id,
+        'inputs':{'baseline_carbon_tonnes':10,'current_carbon_tonnes':20,
+                  'project_emissions_tco2e':1,'leakage_tco2e':1,
+                  'uncertainty_fraction':0.1,'buffer_fraction':0.05,
+                  'inventory_reference':'test-only-inventory','period_start':'2024-01-01',
+                  'period_end':'2025-01-01'}
+    })
+    assert estimate.status_code == 200, estimate.text
+    assert estimate.json()['estimate']['status'] == 'ESTIMATED_REQUIRES_REVIEW'
+    assert estimate.json()['estimate']['eligible_for_credit_issuance'] is False
+    refreshed=client.get('/api/audit/'+evidence['audit_id']).json()
+    assert refreshed['status'] == 'EVIDENCE_APPROVED'
+    assert refreshed['carbon_status'] == 'METHODOLOGY_REQUIRED'
+    assert refreshed['methodology_estimate']['status'] == 'ESTIMATED_REQUIRES_REVIEW'
+    portfolio=client.get('/api/credits/portfolio/owner').json()
+    assert portfolio['holdings'] == []
+    assert portfolio['valuation'] == {'status':'SUCCESS','currency':'INR','value':0,'source':'NO_ISSUED_CREDITS'}
+    assert client.get('/api/credits/projects').json()['projects'] == []
+
+def test_review_can_request_more_evidence(client):
+    result=analyze(client)
+    submitted=client.post('/api/audit/'+result['audit_id']+'/submit')
+    assert submitted.status_code == 200
+    app.dependency_overrides[get_current_user]=lambda:{'id':'reviewer-test','role':'reviewer'}
+    response=client.post('/api/audit/'+result['audit_id']+'/review',json={
+        'decision':'REQUEST_MORE_EVIDENCE','rationale':'Please provide a field inventory reference.'
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()['status'] == 'MORE_EVIDENCE_REQUESTED'
+    with database() as conn:
+        review=conn.execute('SELECT reviewer_user_id, decision, rationale, reviewed_at FROM mrv_reviews WHERE audit_id=?',
+                            (result['audit_id'],)).fetchone()
+    assert review['reviewer_user_id'] == 'reviewer-test'
+    assert review['decision'] == 'REQUEST_MORE_EVIDENCE'
+    assert review['rationale'] == 'Please provide a field inventory reference.'
+    assert review['reviewed_at']
 
 def test_missing_auth(client):
     app.dependency_overrides.clear()
@@ -208,3 +316,18 @@ def test_db_failure_is_not_success(client, monkeypatch):
     response=client.post('/api/audit/analyze',data={'project_id':id},files=images())
     assert response.status_code == 503
     assert 'private filesystem' not in response.text
+
+def test_delete_project(client):
+    id = project(client)
+    # Stranger cannot delete
+    app.dependency_overrides[get_current_user] = lambda: {'id': 'stranger', 'role': 'user'}
+    assert client.delete('/api/projects/' + id).status_code == 403
+    # Owner can delete
+    app.dependency_overrides[get_current_user] = lambda: {'id': 'owner', 'role': 'user'}
+    del_res = client.delete('/api/projects/' + id)
+    assert del_res.status_code == 200
+    assert del_res.json()['success'] is True
+    # Verify 404 once deleted
+    assert client.get('/api/projects/' + id).status_code == 404
+    assert client.delete('/api/projects/' + id).status_code == 404
+

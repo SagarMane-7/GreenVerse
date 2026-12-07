@@ -57,7 +57,7 @@ def fit_pair(previous, current):
     return crop(previous), crop(current)
 
 def compute_trust_score(components):
-    weights = json.loads(os.getenv('EVIDENCE_SCORE_WEIGHTS', '{"metadata_completeness":0.3,"gps_consistency":0.3,"timestamp_consistency":0.2,"registration_quality":0.2}'))
+    weights = json.loads(os.getenv('EVIDENCE_SCORE_WEIGHTS') or '{"metadata_completeness":0.3,"gps_consistency":0.3,"timestamp_consistency":0.2,"registration_quality":0.2}')
     values = {
         'metadata_completeness': (int(components.get('baseline_has_exif', False)) + int(components.get('current_has_exif', False))) / 2,
         'gps_consistency': float(components.get('gps_status') == 'matched'),

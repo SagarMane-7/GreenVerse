@@ -4,6 +4,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ['ENABLE_PAID_SATELLITE'] = 'false'
 os.environ['ENABLE_PROTOTYPE_CARBON_HEURISTIC'] = 'false'
+os.environ['APP_ENV'] = 'test'
+os.environ['DATASTORE'] = 'sqlite'
 
 import pytest
 from fastapi.testclient import TestClient

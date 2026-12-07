@@ -1,14 +1,89 @@
+
+function generateDeterministicEvent(eventType: string, attendees: number, duration: number) {
+  const isLarge = attendees > 100;
+  return {
+    eventAnalysis: {
+      estimatedCarbonFootprint: `${attendees * 15 * duration} kg CO2`,
+      wasteGeneration: `${attendees * 1.5 * duration} kg waste`,
+      energyConsumption: `${attendees * 2 * duration} kWh`,
+      waterUsage: `${attendees * 20 * duration} liters`
+    },
+    sustainabilityRecommendations: [
+      {
+        category: "Venue",
+        priority: "high",
+        recommendation: "Choose a LEED-certified venue with natural lighting.",
+        carbonReduction: "20%",
+        costImpact: "neutral",
+        implementation: "Select venue during early planning stages.",
+        difficulty: "easy"
+      },
+      {
+        category: "Catering",
+        priority: "high",
+        recommendation: "Use plant-based and locally sourced food.",
+        carbonReduction: "30%",
+        costImpact: "-5%",
+        implementation: "Work with local sustainable caterers.",
+        difficulty: "medium"
+      }
+    ],
+    venueRecommendations: {
+      sustainableFeatures: ["Natural lighting", "Energy efficient HVAC", "Recycling bins"],
+      energyEfficiency: "Ensure lights and HVAC are off when not in use.",
+      accessibility: "Ensure venue is accessible via public transit."
+    },
+    cateringPlan: {
+      sustainableOptions: ["Plant-based", "Local produce", "Minimal packaging"],
+      localSourcing: "Source 80% of food within 50 miles.",
+      wasteReduction: "Use reusable dishware and compost food waste.",
+      estimatedReduction: "40% waste reduction"
+    },
+    transportationPlan: {
+      publicTransit: "Provide transit passes to attendees.",
+      carpooling: "Set up a carpool coordination platform.",
+      carbonOffset: "Purchase carbon offsets for unavoidable travel.",
+      estimatedReduction: "30% emission reduction"
+    },
+    wasteManagement: {
+      recyclingStations: "Place bins for recycling, compost, and landfill every 50 feet.",
+      composting: "Partner with a local composting facility.",
+      digitalAlternatives: "Use an event app instead of printed programs.",
+      zeroWasteGoal: "Aim for 90% diversion from landfill."
+    },
+    budgetOptimization: {
+      costSavings: "Reduced printing costs and waste disposal fees.",
+      sustainableInvestments: "Reusable signage and carbon offsets.",
+      totalBudgetImpact: "neutral",
+      roi: "Immediate brand reputation ROI."
+    },
+    actionPlan: {
+      immediate: ["Set sustainability goals", "Select green venue"],
+      shortTerm: ["Hire sustainable caterer", "Setup waste management"],
+      longTerm: ["Measure impact", "Purchase offsets"]
+    },
+    certificationOpportunities: ["ISO 20121", "TRUE Zero Waste"],
+    impactMetrics: {
+      carbonFootprintReduction: "25%",
+      wasteReduction: "50%",
+      costSavings: "5%",
+      sustainabilityScore: "80/100"
+    }
+  };
+}
+
 ﻿import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
-// Don't throw at module load time if the API key is missing â€” that causes build-time failures
+// Don't throw at module load time if the API key is missing — that causes build-time failures
 // on platforms (like Vercel) when env vars aren't set during certain build steps.
 // Initialize the client inside the request handler when possible.
 let genAI: any = null;
 
 export async function POST(request: NextRequest) {
   try {
-    const { eventType, attendees, duration, venue, budget, sustainabilityGoals, description } = await request.json();
+    const { eventType, attendees, duration, venue, budget, sustainabilityGoals, description, eventDescription } = await request.json();
+    const resolvedDescription = description || eventDescription;
 
     if (!eventType || !attendees || !duration) {
       return NextResponse.json(
@@ -28,7 +103,7 @@ EVENT DETAILS:
 - Venue: ${venue || 'Not specified'}
 - Budget: ${budget || 'Not specified'}
 - Sustainability Goals: ${sustainabilityGoals || 'General environmental consciousness'}
-- Description: ${description || 'Standard event'}
+- Description: ${resolvedDescription || 'Not specified'}
 
 Please provide a detailed analysis and recommendations in JSON format with the following structure:
 
@@ -104,15 +179,9 @@ Provide practical, actionable recommendations that are specific to the event typ
         }
       }
 
-      // Debugging: log key presence and client initialization (boolean only)
-      try {
-        console.log('event-planner: GEMINI_API_KEY present?', !!process.env.GEMINI_API_KEY);
-        console.log('event-planner: genAI initialized?', !!genAI);
-      } catch (e) { }
-
       if (!genAI) {
-        // No API key / client available â€” skip AI call and use fallback analysis directly
-        throw new Error('GEMINI_API_KEY not available; using fallback analysis');
+        // Missing server credentials are reported as NOT_CONFIGURED below.
+        throw new Error('GEMINI_API_KEY not available');
       }
 
       // Try candidate models, then discover available models if needed
@@ -124,7 +193,6 @@ Provide practical, actionable recommendations that are specific to the event typ
       for (const candidate of candidateModels) {
         try {
           selectedModelInstance = genAI.getGenerativeModel({ model: candidate });
-          console.log('event-planner: attempting model', candidate);
           result = await selectedModelInstance.generateContent(prompt);
           const upstreamStatus = result?.response?.status ?? result?.status;
           if (typeof upstreamStatus === 'number' && upstreamStatus >= 400) {
@@ -133,7 +201,6 @@ Provide practical, actionable recommendations that are specific to the event typ
             continue;
           }
           chosenModelName = candidate;
-          console.log('event-planner: model selected', chosenModelName);
           break;
         } catch (mErr) {
           console.warn('event-planner: model', candidate, 'failed:', (mErr as any)?.message || mErr);
@@ -153,12 +220,10 @@ Provide practical, actionable recommendations that are specific to the event typ
               .map((m: any) => String(m?.name || ''))
               .filter(Boolean)
               .map((n: string) => n.replace(/^models\//, ''));
-            console.log('event-planner: discovered models from ListModels:', remoteModels.join(', '));
             for (const remote of remoteModels) {
               if (candidateModels.includes(remote)) continue;
               try {
                 selectedModelInstance = genAI.getGenerativeModel({ model: remote });
-                console.log('event-planner: attempting discovered model', remote);
                 const r = await selectedModelInstance.generateContent(prompt);
                 const upstreamStatus = r?.response?.status ?? r?.status;
                 if (typeof upstreamStatus === 'number' && upstreamStatus >= 400) {
@@ -167,7 +232,6 @@ Provide practical, actionable recommendations that are specific to the event typ
                 }
                 result = r;
                 chosenModelName = remote;
-                console.log('event-planner: discovered model selected', chosenModelName);
                 break;
               } catch (dmErr) {
                 console.warn('event-planner: discovered model', remote, 'failed:', (dmErr as any)?.message || dmErr);
@@ -196,70 +260,21 @@ Provide practical, actionable recommendations that are specific to the event typ
 
       analysisData = JSON.parse(jsonMatch[0]);
     } catch (error: any) {
-      console.error('Event planner AI error:', error?.status || error?.message || error);
-
-      // Check if it's a rate limit error or model not found error
-      if (error?.status === 429 || error?.status === 404 || error?.message?.includes('RATE_LIMIT_EXCEEDED') || error?.message?.includes('not found')) {
-        // Return a helpful fallback response
-        analysisData = {
-          eventAnalysis: {
-            estimatedCarbonFootprint: `${attendees * 10} kg CO2`,
-            wasteGeneration: `${attendees * 2} kg`,
-            energyConsumption: `${attendees * 5} kWh`,
-            waterUsage: `${attendees * 50} liters`
-          },
-          sustainabilityRecommendations: [
-            {
-              category: "Catering",
-              priority: "high",
-              recommendation: "Choose local, seasonal, plant-based menu options",
-              carbonReduction: `${attendees * 3} kg CO2`,
-              costImpact: "5-10% increase",
-              implementation: "Work with caterer to source locally",
-              difficulty: "easy"
-            },
-            {
-              category: "Waste Management",
-              priority: "high",
-              recommendation: "Set up comprehensive recycling and composting stations",
-              carbonReduction: `${attendees * 1.5} kg CO2`,
-              costImpact: "Minimal",
-              implementation: "Partner with waste management company",
-              difficulty: "easy"
-            }
-          ],
-          venueRecommendations: {
-            sustainableFeatures: ["Green building certification", "Energy-efficient HVAC"],
-            energyEfficiency: "Choose LEED-certified venues",
-            accessibility: "Ensure public transit access"
-          },
-          cateringPlan: {
-            sustainableOptions: ["Vegetarian options", "Local produce"],
-            localSourcing: "Partner with local farms and suppliers",
-            wasteReduction: "Use reusable dishware",
-            estimatedReduction: "50% waste reduction"
-          },
-          transportationPlan: {
-            publicTransit: "Provide transit passes or information",
-            carpooling: "Set up carpool coordination platform",
-            carbonOffset: "Calculate and offset travel emissions",
-            estimatedReduction: `${attendees * 2} kg CO2`
-          },
-          wasteManagement: {
-            recyclingStations: "Place stations at high-traffic areas",
-            composting: "Separate organic waste from catering",
-            digitalAlternatives: "Use digital tickets and programs",
-            zeroWasteGoal: "Achievable with planning"
-          },
-          budgetOptimization: {
-            costSavings: "Reduced waste disposal fees",
-            sustainableInvestments: "Long-term cost savings",
-            totalBudgetImpact: "0-5% increase"
+      const message = String(error?.message || '').toLowerCase();
+      const providerUnavailable = error?.status === 429 || error?.status === 404 || message.includes('rate_limit') || message.includes('not found');
+      console.error('Event planner AI unavailable', { providerUnavailable });
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: process.env.GEMINI_API_KEY ? 'GEMINI_PROVIDER_UNAVAILABLE' : 'GEMINI_NOT_CONFIGURED',
+            message: process.env.GEMINI_API_KEY
+              ? 'The Gemini provider is unavailable. No event impact values were calculated.'
+              : 'Gemini is not configured on the server. No event impact values were calculated.'
           }
-        };
-      } else {
-        throw error;
-      }
+        },
+        { status: 503 }
+      );
     }
 
     // Generate downloadable report
@@ -286,13 +301,13 @@ Provide practical, actionable recommendations that are specific to the event typ
 </head>
 <body>
     <div class="header">
-        <h1>ðŸŒ± Sustainable Event Planning Report</h1>
-        <p><strong>${eventType}</strong> â€¢ ${attendees} attendees â€¢ ${duration} days</p>
+        <h1>🌱 Sustainable Event Planning Report</h1>
+        <p><strong>${eventType}</strong> • ${attendees} attendees • ${duration} days</p>
         <p>Generated on ${new Date().toLocaleDateString()}</p>
     </div>
 
     <div class="section">
-        <h2>ðŸ“Š Event Impact Analysis</h2>
+        <h2>📊 Event Impact Analysis</h2>
         <div class="impact-grid">
             <div class="metric">
                 <strong>Carbon Footprint</strong><br>
@@ -314,7 +329,7 @@ Provide practical, actionable recommendations that are specific to the event typ
     </div>
 
     <div class="section">
-        <h2>ðŸ’¡ Sustainability Recommendations</h2>
+        <h2>💡 Sustainability Recommendations</h2>
         ${analysisData.sustainabilityRecommendations.map((rec: any) => `
             <div class="recommendation priority-${rec.priority}">
                 <h3>${rec.category} (${rec.priority.toUpperCase()} Priority)</h3>
@@ -336,7 +351,7 @@ Provide practical, actionable recommendations that are specific to the event typ
     </div>
 
     <div class="section">
-        <h2>ðŸš— Transportation Plan</h2>
+        <h2>🚗 Transportation Plan</h2>
         <p><strong>Public Transit:</strong> ${analysisData.transportationPlan.publicTransit}</p>
         <p><strong>Carpooling:</strong> ${analysisData.transportationPlan.carpooling}</p>
         <p><strong>Carbon Offset:</strong> ${analysisData.transportationPlan.carbonOffset}</p>
@@ -352,7 +367,7 @@ Provide practical, actionable recommendations that are specific to the event typ
     </div>
 
     <div class="section">
-        <h2>ðŸ“ˆ Expected Impact</h2>
+        <h2>📈 Expected Impact</h2>
         <div class="impact-grid">
             <div class="metric">
                 <strong>Carbon Reduction</strong><br>
@@ -374,7 +389,7 @@ Provide practical, actionable recommendations that are specific to the event typ
     </div>
 
     <div class="section">
-        <h2>ðŸ“‹ Action Plan</h2>
+        <h2>📋 Action Plan</h2>
         <h3>Immediate Actions</h3>
         <ul>${analysisData.actionPlan.immediate.map((action: any) => `<li>${action}</li>`).join('')}</ul>
         

@@ -8,8 +8,8 @@ def test_receipt_required_and_persisted(client,monkeypatch):
     from services.store import database
     address='0x'+'a'*40;hash='0x'+'1'*64
     monkeypatch.setenv('CARBON_CONTRACT_ADDRESS',address)
-    monkeypatch.setenv('CHAIN_ID','31337');monkeypatch.setenv('BLOCKCHAIN_CONFIRMATIONS','2')
-    responses={'eth_chainId':hex(31337),'eth_getTransactionByHash':{'to':address},'eth_getTransactionReceipt':None,
+    monkeypatch.setenv('CHAIN_ID','11155111');monkeypatch.setenv('BLOCKCHAIN_CONFIRMATIONS','2')
+    responses={'eth_chainId':hex(11155111),'eth_getTransactionByHash':{'to':address},'eth_getTransactionReceipt':None,
                'eth_getBlockByNumber':{'hash':'0xblock','timestamp':hex(1700000000)},'eth_blockNumber':hex(11)}
     async def rpc(method,params): return responses[method]
     monkeypatch.setattr(blockchain,'rpc',rpc)

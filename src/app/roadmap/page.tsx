@@ -108,10 +108,10 @@ const getStatusColor = (status: string) => {
 
 const getCategoryIcon = (category: string) => {
   switch (category) {
-    case 'ai-tools': return 'ðŸ¤–';
+    case 'ai-tools': return '🤖';
     case 'platform': return 'ðŸŒ';
-    case 'trading': return 'ðŸ“ˆ';
-    case 'analytics': return 'ðŸ“Š';
+    case 'trading': return '📈';
+    case 'analytics': return '📊';
     default: return 'â­';
   }
 };

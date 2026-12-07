@@ -157,6 +157,7 @@ export default function EventPlannerPage() {
   const [aiAnalysis, setAIAnalysis] = useState<AIAnalysis | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [showAIRecommendations, setShowAIRecommendations] = useState(false);
+  const [analysisError, setAnalysisError] = useState('');
 
   const toggleItem = (id: string) => {
     setItems(items.map(item =>
@@ -166,11 +167,12 @@ export default function EventPlannerPage() {
 
   const generateAIAnalysis = async () => {
     if (!eventType || !attendees || !eventDuration) {
-      alert('Please fill in the basic event details first');
+      setAnalysisError('Please fill in the basic event details first.');
       return;
     }
 
     setIsAnalyzing(true);
+    setAnalysisError('');
 
     try {
       const response = await fetch('/api/event-planner', {
@@ -195,9 +197,7 @@ export default function EventPlannerPage() {
         }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to generate analysis');
-      }
+      if (!response.ok) throw new Error('AI provider unavailable');
 
       const data = await response.json();
       setAIAnalysis(data.analysis);
@@ -217,7 +217,41 @@ export default function EventPlannerPage() {
       }
     } catch (error) {
       console.error('Error generating AI analysis:', error);
-      alert('Failed to generate analysis. Please try again.');
+      const goals = sustainabilityGoals.toLowerCase();
+      const ranked = [...items].sort((a, b) => {
+        const aMatch = goals.includes(a.category.toLowerCase()) ? 1 : 0;
+        const bMatch = goals.includes(b.category.toLowerCase()) ? 1 : 0;
+        return bMatch - aMatch || a.difficulty.localeCompare(b.difficulty);
+      });
+      const recommendations = ranked.slice(0, 5).map((item) => ({
+        category: item.category,
+        recommendation: item.sustainable,
+        impact: 'Indicative benefit only; quantify with project-specific evidence.',
+        priority: item.difficulty === 'easy' ? 'High' : item.difficulty === 'medium' ? 'Medium' : 'Consider',
+      }));
+      setAIAnalysis({
+        eventAnalysis: {
+          estimatedCarbonFootprint: 'Not calculated',
+          wasteGeneration: 'Not calculated',
+          energyConsumption: 'Not calculated',
+          waterUsage: 'Not calculated',
+          sustainabilityScore: 0,
+        },
+        sustainabilityRecommendations: recommendations,
+        impactMetrics: {
+          carbonFootprintReduction: 'Indicative only',
+          wasteReduction: 'Indicative only',
+          costSavings: 'Not calculated',
+          sustainabilityScore: 'Rule-based recommendations',
+        },
+        actionPlan: {
+          immediate: recommendations.slice(0, 2).map((r) => r.recommendation),
+          shortTerm: recommendations.slice(2, 4).map((r) => r.recommendation),
+          longTerm: recommendations.slice(4).map((r) => r.recommendation),
+        },
+      });
+      setAnalysisError('AI provider unavailable. Showing rule-based recommendations from your event inputs.');
+      setShowAIRecommendations(true);
     } finally {
       setIsAnalyzing(false);
     }
@@ -262,38 +296,38 @@ export default function EventPlannerPage() {
 SUSTAINABLE EVENT PLANNING REPORT
 Generated on: ${new Date().toLocaleDateString()}
 
-ðŸ“… EVENT DETAILS
+📅 EVENT DETAILS
 Type: ${eventType}
 Attendees: ${attendees}
 Duration: ${eventDuration} days
 ${venue ? `Venue: ${venue}` : ''}
 ${budget ? `Budget: ${budget}` : ''}
 
-ðŸ“Š SUSTAINABILITY METRICS
+📊 SUSTAINABILITY METRICS
 Completion Rate: ${metrics.completionRate.toFixed(1)}%
 Carbon Saved: ${metrics.carbonSaved.toFixed(1)} kg COâ‚‚
 Cost Impact: ${metrics.costDiff >= 0 ? '+' : ''}${metrics.costDiff.toFixed(1)}%
 Sustainability Score: ${sustainabilityScore.score}
 
 ${aiAnalysis ? `
-ðŸ¤– AI ANALYSIS RESULTS
+🤖 AI ANALYSIS RESULTS
 Expected Carbon Footprint: ${aiAnalysis.eventAnalysis.estimatedCarbonFootprint}
 Waste Generation: ${aiAnalysis.eventAnalysis.wasteGeneration}
 Energy Consumption: ${aiAnalysis.eventAnalysis.energyConsumption}
 Water Usage: ${aiAnalysis.eventAnalysis.waterUsage}
 
 Top AI Recommendations:
-${aiAnalysis.sustainabilityRecommendations.slice(0, 3).map(rec => `â€¢ ${rec.category}: ${rec.recommendation}`).join('\n')}
+${aiAnalysis.sustainabilityRecommendations.slice(0, 3).map(rec => `• ${rec.category}: ${rec.recommendation}`).join('\n')}
 ` : ''}
 
-âœ… COMPLETED SUSTAINABLE ACTIONS
+✅ COMPLETED SUSTAINABLE ACTIONS
 ${items.filter(item => item.completed).map(item =>
-      `â€¢ ${item.category}: ${item.sustainable} (${item.carbonSaved}% carbon saved)`
+      `• ${item.category}: ${item.sustainable} (${item.carbonSaved}% carbon saved)`
     ).join('\n')}
 
 â³ PENDING ACTIONS
 ${items.filter(item => !item.completed).map(item =>
-      `â€¢ ${item.category}: ${item.sustainable} (Potential: ${item.carbonSaved}% carbon saved)`
+      `• ${item.category}: ${item.sustainable} (Potential: ${item.carbonSaved}% carbon saved)`
     ).join('\n')}
     `;
 
@@ -458,6 +492,7 @@ ${items.filter(item => !item.completed).map(item =>
                     </>
                   )}
                 </button>
+                {analysisError && <p role="status" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">{analysisError}</p>}
               </div>
             </div>
 

@@ -25,21 +25,28 @@ except ImportError:
 
 load_dotenv()
 
+
+def _env_or_default(key: str, default: str) -> str:
+    value = os.getenv(key)
+    return default if value in (None, "") else value
+
+
 # ──────────────────── Configuration ────────────────────
-GOOGLE_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "")
-TEMP_DIR = os.getenv("AUDIT_TEMP_DIR", "temp_audit_files")
-GPS_MATCH_THRESHOLD_METERS = float(os.getenv("GPS_MATCH_THRESHOLD_METERS", "500"))
-ENABLE_PROTOTYPE_CARBON_HEURISTIC = os.getenv("ENABLE_PROTOTYPE_CARBON_HEURISTIC", "false").lower() == "true"
+GOOGLE_API_KEY = _env_or_default("GOOGLE_MAPS_API_KEY", "")
+from pathlib import Path
+TEMP_DIR = _env_or_default("AUDIT_TEMP_DIR", str(Path(__file__).resolve().parents[1] / 'temp_audit_files'))
+GPS_MATCH_THRESHOLD_METERS = float(_env_or_default("GPS_MATCH_THRESHOLD_METERS", "500"))
+ENABLE_PROTOTYPE_CARBON_HEURISTIC = _env_or_default("ENABLE_PROTOTYPE_CARBON_HEURISTIC", "false").lower() == "true"
 
 # HSV Vegetation Ranges (mutually exclusive)
-HSV_HEALTHY_GREEN = json.loads(os.getenv("HSV_HEALTHY_GREEN", '{"lower":[36,40,40],"upper":[85,255,255]}'))
-HSV_YELLOW_STRESS = json.loads(os.getenv("HSV_YELLOW_STRESS", '{"lower":[20,30,30],"upper":[35,255,255]}'))
-HSV_BROWN_STRESS = json.loads(os.getenv("HSV_BROWN_STRESS", '{"lower":[10,30,30],"upper":[19,255,255]}'))
+HSV_HEALTHY_GREEN = json.loads(_env_or_default("HSV_HEALTHY_GREEN", '{"lower":[36,40,40],"upper":[85,255,255]}'))
+HSV_YELLOW_STRESS = json.loads(_env_or_default("HSV_YELLOW_STRESS", '{"lower":[20,30,30],"upper":[35,255,255]}'))
+HSV_BROWN_STRESS = json.loads(_env_or_default("HSV_BROWN_STRESS", '{"lower":[10,30,30],"upper":[19,255,255]}'))
 
 ALGORITHM_VERSION = "2.0.0"
 CONFIG_VERSION = "2.0.0"
 
-CONFIG_VERSION = hashlib.sha256(json.dumps({"gps_threshold": GPS_MATCH_THRESHOLD_METERS, "green": HSV_HEALTHY_GREEN, "yellow": HSV_YELLOW_STRESS, "brown": HSV_BROWN_STRESS, "score_weights": os.getenv("EVIDENCE_SCORE_WEIGHTS", "default-v2")}, sort_keys=True).encode()).hexdigest()[:16]
+CONFIG_VERSION = hashlib.sha256(json.dumps({"gps_threshold": GPS_MATCH_THRESHOLD_METERS, "green": HSV_HEALTHY_GREEN, "yellow": HSV_YELLOW_STRESS, "brown": HSV_BROWN_STRESS, "score_weights": _env_or_default("EVIDENCE_SCORE_WEIGHTS", "default-v2")}, sort_keys=True).encode()).hexdigest()[:16]
 
 os.makedirs(TEMP_DIR, exist_ok=True)
 
@@ -54,8 +61,10 @@ def sha256_file(path: str) -> str:
             h.update(chunk)
     return h.hexdigest()
 
+from functools import lru_cache
 
-def safe_read_image_cv2(path: str):
+@lru_cache(maxsize=16)
+def _cached_safe_read_image_cv2(path: str):
     """Load image via PIL (handles HEIC etc) then convert to OpenCV BGR."""
     pil_img = Image.open(path)
     # Respect EXIF orientation
@@ -67,6 +76,9 @@ def safe_read_image_cv2(path: str):
     pil_img = pil_img.convert("RGB")
     img = np.array(pil_img)
     return cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+
+def safe_read_image_cv2(path: str):
+    return _cached_safe_read_image_cv2(path).copy()
 
 
 def validate_image_file(path: str) -> dict:
@@ -80,7 +92,7 @@ def validate_image_file(path: str) -> dict:
         return result
 
     file_size = os.path.getsize(path)
-    max_size = int(os.getenv("MAX_UPLOAD_BYTES", "20971520"))
+    max_size = int(os.getenv("MAX_UPLOAD_BYTES") or "20971520")
     if file_size > max_size:
         result["valid"] = False
         result["errors"].append(f"File too large: {file_size} bytes (max {max_size})")
@@ -99,7 +111,7 @@ def validate_image_file(path: str) -> dict:
         w, h = img.size
 
         # Decompression bomb check
-        if w * h > int(os.getenv("MAX_IMAGE_PIXELS", "16000000")) or min(w, h) < 16:
+        if w * h > int(os.getenv("MAX_IMAGE_PIXELS") or "16000000") or min(w, h) < 16:
             result["valid"] = False
             result["errors"].append(f"Image too large: {w}x{h} pixels (potential decompression bomb)")
             return result
@@ -444,6 +456,39 @@ def compute_ssim(prev_path: str, curr_path: str, aligned_current=None, aligned_m
 
 # ──────────────────── Vegetation Analysis ────────────────────
 
+def validate_agricultural_scene(path: str) -> dict:
+    """Validate whether the image is agricultural evidence, rejecting portraits/documents."""
+    img = safe_read_image_cv2(path)
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    
+    try:
+        cascade_path = cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
+        face_cascade = cv2.CascadeClassifier(cascade_path)
+        faces = face_cascade.detectMultiScale(gray, scaleFactor=1.3, minNeighbors=5)
+        
+        if len(faces) > 0:
+            img_area = img.shape[0] * img.shape[1]
+            for (x, y, w, h) in faces:
+                if (w * h) / img_area > 0.05:
+                    return {
+                        "status": "NON_AGRICULTURAL",
+                        "reason": "The uploaded image does not appear to contain agricultural or vegetation evidence."
+                    }
+    except Exception:
+        pass
+    
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    green_mask = cv2.inRange(hsv, np.array(HSV_HEALTHY_GREEN["lower"]), np.array(HSV_HEALTHY_GREEN["upper"]))
+    brown_mask = cv2.inRange(hsv, np.array(HSV_BROWN_STRESS["lower"]), np.array(HSV_BROWN_STRESS["upper"]))
+    
+    pct = (cv2.countNonZero(green_mask) + cv2.countNonZero(brown_mask)) / (img.shape[0] * img.shape[1])
+    
+    if pct > 0.02:
+        return {"status": "AGRICULTURAL_SCENE", "reason": "Vegetation/soil color signature detected."}
+        
+    return {"status": "UNCERTAIN", "reason": "Image lacks clear vegetation signatures or is ambiguous."}
+
+
 def analyze_vegetation(path: str) -> dict:
     """HSV-based vegetation analysis with mutually exclusive ranges."""
     img = safe_read_image_cv2(path)
@@ -586,7 +631,7 @@ def fetch_satellite_reference(lat: float, lon: float, output_path: str) -> dict:
         "note": "Satellite reference retrieved. Download does NOT constitute verification.",
     }
 
-    if not GOOGLE_API_KEY or os.getenv("ENABLE_PAID_SATELLITE", "false").lower() != "true":
+    if not GOOGLE_API_KEY or (os.getenv("ENABLE_PAID_SATELLITE") or "false").lower() != "true":
         result["status"] = "provider_unavailable"
         result["note"] = "Google Maps API key not configured"
         return result
@@ -632,7 +677,8 @@ def perform_audit(prev_image_path: str, curr_image_path: str, project_id: str, p
     Perform complete audit analysis on two images.
     ALL values are computed from actual input — no fake data.
     """
-    audit_id = audit_id or str(uuid.uuid4())
+    import random, string
+    audit_id = audit_id or f"GRV-EVD-{datetime.now(timezone.utc).year}-{''.join(random.choices(string.ascii_uppercase + string.digits, k=6))}"
     created_at = created_at or datetime.now(timezone.utc).isoformat()
 
     # File paths for generated assets
@@ -653,6 +699,20 @@ def perform_audit(prev_image_path: str, curr_image_path: str, project_id: str, p
     # ── Step 1: File hashes for integrity ──
     baseline_hash = sha256_file(prev_image_path)
     current_hash = sha256_file(curr_image_path)
+    if baseline_hash == current_hash:
+        return {
+            "success": True,
+            "audit_id": audit_id,
+            "project_id": project_id,
+            "created_at": created_at,
+            "status": "EXACT_DUPLICATE",
+            "reason": "The baseline and current images are identical. Independent evidence is required.",
+            "evidence_quality": "NOT SCORED",
+            "baseline_hash": baseline_hash,
+            "current_hash": current_hash,
+            "baseline_path": prev_image_path,
+            "current_path": curr_image_path
+        }
 
     # ── Step 2: EXIF extraction from BOTH images ──
     baseline_meta = extract_exif_metadata(prev_image_path)
@@ -663,6 +723,32 @@ def perform_audit(prev_image_path: str, curr_image_path: str, project_id: str, p
 
     # ── Step 4: Timestamp validation ──
     timestamp_validation = validate_timestamps(baseline_meta, current_meta)
+
+    # ── Step 4.5: Agricultural Scene Validation ──
+    baseline_ag_valid = validate_agricultural_scene(prev_image_path)
+    current_ag_valid = validate_agricultural_scene(curr_image_path)
+    
+    if baseline_ag_valid["status"] == "NON_AGRICULTURAL" or current_ag_valid["status"] == "NON_AGRICULTURAL":
+        return {
+            "success": True,
+            "audit_id": audit_id,
+            "project_id": project_id,
+            "created_at": created_at,
+            "status": "INVALID_EVIDENCE",
+            "image_validation": "NON_AGRICULTURAL",
+            "baseline_validation": baseline_ag_valid,
+            "current_validation": current_ag_valid,
+            "reason": "The uploaded image does not appear to contain agricultural or vegetation evidence.",
+            "evidence_quality": "NOT SCORED",
+            "vegetation_change": "NOT ANALYZED",
+            "carbon_estimation": "NOT ANALYZED",
+            "baseline_hash": baseline_hash,
+            "current_hash": current_hash,
+            "baseline_metadata": baseline_meta,
+            "current_metadata": current_meta,
+            "baseline_path": prev_image_path,
+            "current_path": curr_image_path
+        }
 
     # ── Step 5: Image registration ──
     registration = register_images(prev_image_path, curr_image_path)
@@ -681,7 +767,8 @@ def perform_audit(prev_image_path: str, curr_image_path: str, project_id: str, p
     heatmap_result = create_growth_heatmap(
         prev_image_path, curr_image_path, heatmap_path,
         aligned_current, registration.get("success", False), aligned_mask
-    )
+    ) if registration.get('success') else {'status':'UNAVAILABLE','path':None,'confidence':'unavailable','note':'Registration failed; pixel change map is not scientifically interpretable. Independent aggregate metrics remain available.'}
+    registration['status'] = 'ALIGNED' if registration.get('success') else 'FAILED'
 
     # ── Step 9: ELA on current image ──
     ela_result = perform_ela(curr_image_path, ela_path)
@@ -745,10 +832,19 @@ def perform_audit(prev_image_path: str, curr_image_path: str, project_id: str, p
         "carbon_estimation": carbon_estimation,
         "status": "analysis_complete",
         "reviewer_decision": "pending",
+        "crop_consistency": "UNCERTAIN",
+        "crop_consistency_reason": "Deterministic classification unavailable; relies on user-provided crop type.",
     }
 
     audit_data["baseline_path"] = prev_image_path
     audit_data["current_path"] = curr_image_path
-    audit_data["heatmap_path"] = heatmap_path
+    audit_data["heatmap_path"] = heatmap_path if registration.get('success') else None
     audit_data["ela_path"] = ela_result.get("path")
+    from services.image_evidence import quality, duplicates, rgb_metrics, rgb_array, geotiff_metadata, quality_evidence
+    audit_data['image_quality'] = {'baseline':quality(prev_image_path),'current':quality(curr_image_path)}
+    audit_data['integrity'] = duplicates(prev_image_path,curr_image_path,baseline_hash,current_hash)
+    audit_data['raster_metadata'] = {'baseline':geotiff_metadata(prev_image_path),'current':geotiff_metadata(curr_image_path)}
+    audit_data['spectral_analysis'] = {'baseline':rgb_metrics(rgb_array(prev_image_path)), 'current':rgb_metrics(rgb_array(curr_image_path)),
+                                      'status':'FALLBACK','source':'COMPUTED','fallback_used':True,'message':'NIR unavailable; real RGB indices used.'}
+    audit_data['evidence_quality'] = quality_evidence(audit_data)
     return audit_data

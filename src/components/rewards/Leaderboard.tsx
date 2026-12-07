@@ -196,11 +196,11 @@ export default function Leaderboard({ currentUserId, refreshTrigger }: Leaderboa
                   </div>
                   <div className="flex items-center gap-3 mt-1 text-sm text-zinc-400">
                     <span>{currentUserEntry.ecoPoints.toLocaleString()} pts</span>
-                    <span>â€¢</span>
+                    <span>•</span>
                     <span>Level {currentUserEntry.rank}</span>
                     {currentUserEntry.badge_count > 0 && (
                       <>
-                        <span>â€¢</span>
+                        <span>•</span>
                         <span className="flex items-center gap-1">
                           <Trophy className="w-3 h-3" />
                           {currentUserEntry.badge_count} badges
@@ -259,11 +259,11 @@ export default function Leaderboard({ currentUserId, refreshTrigger }: Leaderboa
                   </div>
                   <div className="flex items-center gap-3 mt-1 text-sm text-zinc-400">
                     <span>{entry.ecoPoints.toLocaleString()} pts</span>
-                    <span>â€¢</span>
+                    <span>•</span>
                     <span>Level {entry.rank}</span>
                     {entry.badge_count > 0 && (
                       <>
-                        <span>â€¢</span>
+                        <span>•</span>
                         <span className="flex items-center gap-1">
                           <Trophy className="w-3 h-3" />
                           {entry.badge_count} badges

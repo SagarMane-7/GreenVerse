@@ -86,7 +86,7 @@ export default function RewardNotification({
                 className="mb-4 p-4 bg-green-500/10 border border-green-500/30 rounded-lg"
               >
                 <div className="flex items-center gap-3">
-                  <div className="text-2xl">âœ¨</div>
+                  <div className="text-2xl">✨</div>
                   <div>
                     <div className="text-sm text-zinc-400">EcoPoints Earned</div>
                     <div className="text-2xl font-bold text-green-400">

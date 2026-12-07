@@ -19,7 +19,7 @@ export async function resetMetaMaskConnection(): Promise<boolean> {
   }
 
   try {
-    console.log('ðŸ”„ Resetting MetaMask connection...');
+    console.log('🔄 Resetting MetaMask connection...');
 
     // Step 1: Disconnect from all sites (if supported)
     try {
@@ -27,7 +27,7 @@ export async function resetMetaMaskConnection(): Promise<boolean> {
         method: 'wallet_revokePermissions',
         params: [{ eth_accounts: {} }]
       });
-      console.log('âœ… Revoked existing permissions');
+      console.log('✅ Revoked existing permissions');
     } catch (error) {
       console.log('â„¹ï¸ Permission revocation not supported or failed');
     }
@@ -38,7 +38,7 @@ export async function resetMetaMaskConnection(): Promise<boolean> {
         method: 'wallet_switchEthereumChain',
         params: [{ chainId: '0x7a69' }], // 31337 in hex
       });
-      console.log('âœ… Switched to Hardhat network');
+      console.log('✅ Switched to Hardhat network');
     } catch (switchError: any) {
       if (switchError.code === 4902) {
         // Network doesn't exist, add it
@@ -57,7 +57,7 @@ export async function resetMetaMaskConnection(): Promise<boolean> {
               blockExplorerUrls: null,
             }],
           });
-          console.log('âœ… Added Hardhat network');
+          console.log('✅ Added Hardhat network');
         } catch (addError) {
           console.error('âŒ Failed to add network:', addError);
           return false;
@@ -72,7 +72,7 @@ export async function resetMetaMaskConnection(): Promise<boolean> {
     await window.ethereum.request({ 
       method: 'eth_requestAccounts' 
     });
-    console.log('âœ… Reconnected accounts');
+    console.log('✅ Reconnected accounts');
 
     // Step 4: Test connection with a simple call
     try {
@@ -80,7 +80,7 @@ export async function resetMetaMaskConnection(): Promise<boolean> {
       const accounts = await window.ethereum.request({ method: 'eth_accounts' });
       
       if (chainId === '0x7a69' && accounts.length > 0) {
-        console.log('ðŸŽ‰ MetaMask connection reset successful!');
+        console.log('🎉 MetaMask connection reset successful!');
         return true;
       } else {
         console.error('âŒ Connection test failed after reset');
@@ -122,7 +122,7 @@ export async function waitForCircuitBreakerReset(
         method: 'eth_chainId' 
       });
       
-      console.log('âœ… Circuit breaker appears to be reset');
+      console.log('✅ Circuit breaker appears to be reset');
       return true;
     } catch (error) {
       if (!isCircuitBreakerError(error)) {

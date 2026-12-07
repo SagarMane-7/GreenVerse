@@ -34,11 +34,24 @@ class ProjectInput(BaseModel):
 
 @router.post('')
 def create_project(data: ProjectInput, user=Depends(get_current_user)):
-    project = dict(data.model_dump(), project_id=str(uuid.uuid4()), owner_id=user['id'],
-                   status='DRAFT', created_at=utcnow())
+    from datetime import datetime
+    import random
+    
     with database() as conn:
+        # Prevent duplicate projects by name for the same owner
+        rows = conn.execute('SELECT data FROM mrv_projects WHERE owner_id=?', (user['id'],)).fetchall()
+        for row in rows:
+            existing = json.loads(row['data'])
+            if existing.get('name') == data.name:
+                return {'success': True, 'project': existing}
+                
+        farm_code = f"GRV-FARM-{random.randint(10000, 999999):06d}"
+        project = dict(data.model_dump(), project_id=str(uuid.uuid4()), owner_id=user['id'],
+                       project_code=farm_code, status='DRAFT', created_at=utcnow())
+                       
         conn.execute('INSERT INTO mrv_projects VALUES (?, ?, ?)',
                      (project['project_id'], user['id'], json.dumps(project, allow_nan=False)))
+                     
     return {'success': True, 'project': project}
 
 @router.get('')
@@ -50,3 +63,50 @@ def list_projects(user=Depends(get_current_user)):
 @router.get('/{project_id}')
 def get_project(project_id: str, user=Depends(get_current_user)):
     return {'success': True, 'project': project_for_user(project_id, user)}
+
+@router.delete('/{project_id}')
+def delete_project(project_id: str, user=Depends(get_current_user)):
+    from services.store import log_action
+    with database() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute('SELECT * FROM mrv_projects WHERE id=?', (project_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, {'code': 'PROJECT_NOT_FOUND', 'message': 'Project not found.'})
+        if row['owner_id'] != user['id'] and user['role'] != 'admin':
+            raise HTTPException(403, {'code': 'FORBIDDEN', 'message': 'Cannot delete projects owned by another account.'})
+
+        # Audits referencing this project
+        audit_rows = conn.execute('SELECT id FROM mrv_audits WHERE project_id=?', (project_id,)).fetchall()
+        for a_row in audit_rows:
+            aid = a_row['id']
+            conn.execute('DELETE FROM mrv_reviews WHERE audit_id=?', (aid,))
+            conn.execute('DELETE FROM evidence_submissions WHERE audit_id=?', (aid,))
+        conn.execute('DELETE FROM mrv_audits WHERE project_id=?', (project_id,))
+
+        # Farms referencing this project
+        farm_rows = conn.execute('SELECT id FROM farms WHERE project_id=?', (project_id,)).fetchall()
+        for f_row in farm_rows:
+            fid = f_row['id']
+            cb_rows = conn.execute('SELECT id FROM credit_batches WHERE farm_id=?', (fid,)).fetchall()
+            for cb in cb_rows:
+                cb_id = cb['id']
+                conn.execute('DELETE FROM retirements WHERE credit_batch_id=?', (cb_id,))
+                conn.execute('DELETE FROM blockchain_transactions WHERE credit_batch_id=?', (cb_id,))
+                ml_rows = conn.execute('SELECT id FROM marketplace_listings WHERE credit_batch_id=?', (cb_id,)).fetchall()
+                for ml in ml_rows:
+                    conn.execute('DELETE FROM orders WHERE listing_id=?', (ml['id'],))
+                conn.execute('DELETE FROM marketplace_listings WHERE credit_batch_id=?', (cb_id,))
+            conn.execute('DELETE FROM credit_batches WHERE farm_id=?', (fid,))
+
+            ar_rows = conn.execute('SELECT id FROM analysis_results WHERE farm_id=?', (fid,)).fetchall()
+            for ar in ar_rows:
+                conn.execute('DELETE FROM reviews WHERE analysis_id=?', (ar['id'],))
+            conn.execute('DELETE FROM analysis_results WHERE farm_id=?', (fid,))
+            conn.execute('DELETE FROM farm_evidence WHERE farm_id=?', (fid,))
+            conn.execute('DELETE FROM evidence_submissions WHERE farm_id=?', (fid,))
+            conn.execute('DELETE FROM farms WHERE id=?', (fid,))
+
+        conn.execute('DELETE FROM mrv_projects WHERE id=?', (project_id,))
+        log_action(conn, user['id'], 'project_deleted', 'project', project_id)
+
+    return {'success': True, 'project_id': project_id}

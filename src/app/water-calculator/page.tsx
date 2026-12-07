@@ -497,7 +497,7 @@ export default function WaterCalculatorPage() {
         {/* Placeholder when no results */}
         {!result && !loading && (
           <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-12 text-center">
-            <div className="text-6xl mb-4">ðŸ’§</div>
+            <div className="text-6xl mb-4">💧</div>
             <p className="text-zinc-400 text-lg">Enter your details and click Calculate to see your water footprint</p>
           </div>
         )}
